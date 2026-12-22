@@ -15,12 +15,27 @@ window.addEventListener('focus',()=>apply(read()))
 const mail=document.querySelector('#mail-request')
 if(!mail)return
 const consent=mail.elements.agree
-function clear(){consent.checked=false;mail.querySelector('output').textContent=''}
+const status=mail.querySelector('output'),field=mail.querySelector('textarea')
+function clear(){consent.checked=false;status.textContent='';field.hidden=true;field.value=''}
 window.addEventListener('pageshow',clear)
 document.querySelector('#brief').addEventListener('submit',clear)
-mail.onsubmit=e=>{e.preventDefault();if(!consent.checked)return
-const body=document.querySelector('#result pre').textContent+'\n\nДаю согласие на обработку персональных данных для ответа на запрос. Редакция 2.\nДата подтверждения: '+new Date().toISOString()
-location.href='mailto:balanslab@mail.ru?subject='+encodeURIComponent('Запрос с сайта БалансЛаб')+'&body='+encodeURIComponent(body)
-mail.querySelector('output').textContent='Отправьте письмо в почтовой программе. Если она не открылась, сохраните запрос и напишите на balanslab@mail.ru.'
-consent.checked=false}
+mail.onsubmit=async e=>{
+ e.preventDefault()
+ if(!consent.checked)return
+ const body=document.querySelector('#result pre').textContent+'\n\nДаю согласие на обработку персональных данных для ответа на запрос. Редакция 2.\nДата подтверждения: '+new Date().toISOString()
+ const copy=e.submitter?.value==='copy'
+ clear()
+ if(copy){
+   try{
+     await navigator.clipboard.writeText(body)
+     status.textContent='Письмо скопировано. Вставьте его в почту и отправьте на balanslab@mail.ru.'
+   }catch{
+     field.hidden=false;field.value=body;field.focus();field.select()
+     status.textContent='Скопируйте выделенный текст вручную и отправьте на balanslab@mail.ru.'
+   }
+ }else{
+   status.textContent='Проверьте и отправьте письмо в почтовой программе. Для копирования подтвердите согласие повторно.'
+   location.href='mailto:balanslab@mail.ru?subject='+encodeURIComponent('Запрос с сайта БалансЛаб')+'&body='+encodeURIComponent(body.replace(/\n/g,'\r\n'))
+ }
+}
 })()
