@@ -22,7 +22,7 @@ document.querySelector('#brief').addEventListener('submit',clear)
 mail.onsubmit=async e=>{
  e.preventDefault()
  if(!consent.checked)return
- const body=document.querySelector('#result pre').textContent+'\n\nДаю согласие на обработку персональных данных для ответа на запрос. Редакция 2.\nДата подтверждения: '+new Date().toISOString()
+ const body='Источник: сайт БалансЛаб\n'+document.querySelector('#result pre').textContent+'\n\nДаю согласие на обработку персональных данных для ответа на запрос. Редакция 2.\nДата подтверждения: '+new Date().toISOString()
  const copy=e.submitter?.value==='copy'
  clear()
  if(copy){
@@ -35,7 +35,7 @@ mail.onsubmit=async e=>{
    }
  }else{
    status.textContent='Проверьте и отправьте письмо в почтовой программе. Для копирования подтвердите согласие повторно.'
-   location.href='mailto:balanslab@mail.ru?subject='+encodeURIComponent('Запрос с сайта БалансЛаб')+'&body='+encodeURIComponent(body.replace(/\n/g,'\r\n'))
+   location.href='mailto:balanslab@mail.ru?subject='+encodeURIComponent('[Сайт БалансЛаб] Заявка')+'&body='+encodeURIComponent(body.replace(/\n/g,'\r\n'))
  }
 }
 })()
