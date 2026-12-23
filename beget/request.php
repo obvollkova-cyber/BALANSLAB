@@ -1,0 +1,44 @@
+<?php
+declare(strict_types=1);
+ini_set('display_errors','0');
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+function finish(int $status, string $id=''): never {
+    http_response_code($status);
+    echo json_encode(['ok'=>$status===202,'id'=>$id]); exit;
+}
+if ($_SERVER['REQUEST_METHOD']!=='POST') finish(405);
+if (($_SERVER['HTTP_SEC_FETCH_SITE']??'same-origin')!=='same-origin') finish(403);
+if (!str_starts_with($_SERVER['CONTENT_TYPE']??'','application/json')) finish(415);
+$dir=dirname(__DIR__);
+if(!is_file($dir.'/settings.php'))finish(503);
+$cfg=require $dir.'/settings.php';
+if(empty($cfg['enabled']))finish(503);
+$host=$cfg['host'];
+if(!preg_match('/^[a-z0-9.-]+$/D',$host) || ($_SERVER['HTTP_ORIGIN']??'')!=='https://'.$host || ($_SERVER['HTTP_HOST']??'')!==$host)finish(403);
+foreach(['from','inbox'] as $k)if(!filter_var($cfg[$k],FILTER_VALIDATE_EMAIL))finish(503);
+$raw=file_get_contents('php://input',false,null,0,8193);
+if(strlen($raw)>8192)finish(413);
+$d=json_decode($raw,true,8);
+if(!is_array($d)||($d['consent']??null)!=='web-3'||($d['website']??null)!=='')finish(422);
+$email=$d['email']??null;$text=$d['request']??null;
+if(!is_string($email)||!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($email)>254||preg_match('/[\r\n]/',$email))finish(422);
+if(!is_string($text)||strlen($text)>4800||!str_starts_with($text,'Направление: ')||preg_match('/[\x00-\x09\x0B-\x1F]/',$text))finish(422);
+$ip=$_SERVER['REMOTE_ADDR']??'unknown';
+$bucket=hexdec(substr(hash('sha256',$ip),0,4))%2048;
+$folder=$dir.'/limits';
+if(!is_dir($folder)&&!@mkdir($folder,0700)&&!is_dir($folder))finish(503);
+$file=fopen($folder.'/'.$bucket,'c+');
+if(!$file||!flock($file,LOCK_EX))finish(503);
+$times=array_filter(json_decode(stream_get_contents($file),true)?:[],fn($v)=>$v>time()-600);
+if(count($times)>=5)finish(429);
+$times[]=time();
+ftruncate($file,0);rewind($file);fwrite($file,json_encode(array_values($times)));fclose($file);
+$id=strtoupper(bin2hex(random_bytes(6)));
+$title='BalansLab / Site / '.$id;
+$msg="Источник: сайт БалансЛаб\nЗаявка: $id\nEmail: $email\n$text\n\nСогласие на обработку персональных данных для ответа на заявку подтверждено. Редакция web-3.\n".gmdate('c');
+$sender='lead-'.strtolower($id).'@'.explode('@',$cfg['from'],2)[1];
+$msg="Для ответа используйте адрес клиента: $email\nАдрес lead-… технический, входящие не принимает.\n\n".$msg;
+$headers=['From'=>'BalansLab '.$id.' <'.$sender.'>','Reply-To'=>$email,'MIME-Version'=>'1.0','Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64'];
+if(!mail($cfg['inbox'],$title,chunk_split(base64_encode($msg)),$headers))finish(502);
+finish(202,$id);
